@@ -127,7 +127,10 @@ test("a filter shows and applies the same choice: a key the column does not offe
 	const fallen = filterChoice(unstated, 0, "stated");
 	assert.equal(fallen.key, EVERY_PAPER);
 	assert.equal(fallen.options[0].key, EVERY_PAPER);
-	assert.ok(fallen.options.some((option) => option.key === fallen.key), "the shown option is one of the options");
+	assert.ok(
+		fallen.options.some((option) => option.key === fallen.key),
+		"the shown option is one of the options",
+	);
 	assert.equal(fallen.rows.length, unstated.length, "and the grid keeps the papers that option says");
 	assert.equal(fallen.options[0].papers, fallen.rows.length);
 	// a key the column offers is kept as it is

@@ -1141,7 +1141,14 @@ mod tests {
         let page = PageText {
             glyphs: glyphs
                 .iter()
-                .map(|&(x, y, size, advance, text)| Glyph { x, y, size, advance, text: text.to_owned(), word_start: true })
+                .map(|&(x, y, size, advance, text)| Glyph {
+                    x,
+                    y,
+                    size,
+                    advance,
+                    text: text.to_owned(),
+                    word_start: true,
+                })
                 .collect(),
             top: 792.0,
             ..PageText::default()

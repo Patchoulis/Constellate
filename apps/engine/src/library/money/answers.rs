@@ -573,7 +573,7 @@ mod tests {
         // every reader a release has read with is an older one now: 3 was released with 0.2.3 and 0.2.4, and what
         // was paid for under it is still found
         const RELEASED: u32 = 3;
-        assert!(READER > RELEASED, "a reader that changes the text read is a new one");
+        const { assert!(READER > RELEASED, "a reader that changes the text read is a new one") };
         for reader in 1..=RELEASED {
             let older = key_with_reader(Feature::Answers, "claude-opus-5-5", 1, reader, &["a", "b"], "What is new?");
             assert!(now.older.contains(&older), "released reader {reader}");
