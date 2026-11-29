@@ -312,6 +312,11 @@ fn script_of(glyph: &Glyph, baseline: f64, size: f64) -> i8 {
     }
 }
 
+/// Is `glyph` drawn, and smaller than text of `size` by a script's size at least?
+fn small_beside(glyph: &Glyph, size: f64) -> bool {
+    glyph.size.is_finite() && glyph.size > 0.0 && glyph.size < size * SCRIPT_SMALLER && !glyph.text.trim().is_empty()
+}
+
 /// The text of glyphs set together (a numerator, a denominator), with their scripts marked.
 fn group_text(glyphs: &[&Glyph]) -> String {
     let Some(base) = glyphs.iter().copied().max_by(|a, b| a.size.total_cmp(&b.size)) else { return String::new() };
@@ -436,10 +441,11 @@ impl PageText {
         (taken, standing)
     }
 
-    /// The limits of the page's displayed big operators: for each sum, product, union, intersection or integral with
-    /// a run of smaller glyphs centred right over or right under it, the operator and those glyphs (marked `taken`)
-    /// become one glyph standing where the first of them is drawn, written `∑_{lower}^{upper}`. Glyphs already
-    /// taken by a fraction are left to it.
+    /// The limits of the page's big operators, as a display sets them (runs of smaller glyphs centred right over
+    /// and right under a sum, a product, a union, an intersection or an integral) or as a line of text does (set
+    /// right after it, one raised over its middle and one lowered under it). The operator and its limits (marked
+    /// `taken`) become one glyph standing where the first of them is drawn, written `∑_{lower}^{upper}`, a limit's
+    /// own scripts marked inside it. Glyphs already taken by a fraction are left to it.
     fn limits(&self, taken: &mut [bool], standing: &mut [Option<Glyph>]) {
         for op_at in 0..self.glyphs.len() {
             let op = &self.glyphs[op_at];
@@ -447,8 +453,11 @@ impl PageText {
                 continue;
             }
             let middle = op.x + op.advance.max(0.0) / 2.0;
-            let upper = self.limit_run(op_at, middle, true, taken);
-            let lower = self.limit_run(op_at, middle, false, taken);
+            let mut upper = self.stacked_limit(op_at, middle, true, taken);
+            let mut lower = self.stacked_limit(op_at, middle, false, taken);
+            if upper.is_empty() && lower.is_empty() {
+                (lower, upper) = self.side_limits(op_at, taken);
+            }
             if upper.is_empty() && lower.is_empty() {
                 continue;
             }
@@ -461,68 +470,49 @@ impl PageText {
                     text.push('}');
                 }
             }
+            // as wide as the operator and its limits: what follows is spaced from where they end
+            let end = upper
+                .iter()
+                .chain(&lower)
+                .map(|at| self.glyphs[*at].x + self.glyphs[*at].advance)
+                .fold(op.x + op.advance, f64::max);
             let first = *upper.iter().chain(&lower).chain([&op_at]).min().unwrap_or(&op_at);
             for at in upper.iter().chain(&lower).chain([&op_at]) {
                 taken[*at] = true;
             }
-            standing[first] = Some(Glyph { text, word_start: true, ..op.clone() });
+            standing[first] = Some(Glyph { text, word_start: true, advance: end - op.x, ..op.clone() });
         }
     }
 
-    /// The glyphs of one limit of the big operator at `op_at` (centred on `middle`), over it (`above`) or under it:
-    /// the nearest run of smaller glyphs on one baseline, within [`LIMIT_REACH`] of the operator's size, centred on
-    /// it, and with nothing else set close beside it (a subscript's base, a line of a formula). None when there is
-    /// no such run.
-    fn limit_run(&self, op_at: usize, middle: f64, above: bool, taken: &[bool]) -> Vec<usize> {
-        let op = &self.glyphs[op_at];
-        let candidate = |at: usize| {
+    /// The run of glyphs that starts at `seed`: those of `pool` on its baseline joined to it by no more than a space,
+    /// and the smaller ones set close over or under them (the run's own scripts: `T^{gt}_{d}`), each nearer the
+    /// run's baseline than `apart` (another run's baseline), in the order they are drawn. None when it runs on
+    /// past [`LIMIT_GLYPHS`].
+    fn grown(&self, seed: usize, pool: &[usize], apart: Option<f64>) -> Option<Vec<usize>> {
+        let (baseline, small) = (self.glyphs[seed].y, self.glyphs[seed].size);
+        let belongs = |at: usize| {
             let glyph = &self.glyphs[at];
-            let rise = glyph.y - op.y;
-            let within = if above {
-                rise > op.size * 0.05 && rise < op.size * LIMIT_REACH
-            } else {
-                rise < -op.size * 0.05 && rise > -op.size * LIMIT_REACH
-            };
-            at != op_at
-                && !taken[at]
-                && within
-                && glyph.size.is_finite()
-                && glyph.size > 0.0
-                && glyph.size < op.size * SCRIPT_SMALLER
-                && !glyph.text.trim().is_empty()
+            let rise = (glyph.y - baseline).abs();
+            let near = rise < small * 0.15 || (glyph.size < small * 0.95 && rise < small * 0.9);
+            near && apart.is_none_or(|other| rise < (glyph.y - other).abs())
         };
-        // the candidates under or over the operator itself, nearest baseline first
-        let mut seeds: Vec<usize> = (0..self.glyphs.len())
-            .filter(|at| candidate(*at))
-            .filter(|at| {
-                let glyph = &self.glyphs[*at];
-                glyph.x <= op.x + op.advance && glyph.x + glyph.advance >= op.x
-            })
-            .collect();
-        seeds.sort_by(|a, b| (self.glyphs[*a].y - op.y).abs().total_cmp(&(self.glyphs[*b].y - op.y).abs()));
-        let Some(&seed) = seeds.first() else { return Vec::new() };
-        let baseline = self.glyphs[seed].y;
-        let small = self.glyphs[seed].size;
-        let on_line = |at: usize| (self.glyphs[at].y - baseline).abs() < small * 0.15;
-        // the run: glyphs on that baseline joined to it by no more than a space
-        let line: Vec<usize> = (0..self.glyphs.len()).filter(|at| candidate(*at) && on_line(*at)).collect();
         let (mut x0, mut x1) = (self.glyphs[seed].x, self.glyphs[seed].x + self.glyphs[seed].advance);
         let mut run = vec![seed];
         loop {
-            let joined: Vec<usize> = line
+            let joined: Vec<usize> = pool
                 .iter()
                 .copied()
-                .filter(|at| !run.contains(at))
+                .filter(|at| !run.contains(at) && belongs(*at))
                 .filter(|at| {
                     let glyph = &self.glyphs[*at];
                     glyph.x <= x1 + small * 0.6 && glyph.x + glyph.advance >= x0 - small * 0.6
                 })
                 .collect();
-            if joined.is_empty() || run.len() + joined.len() > LIMIT_GLYPHS {
-                if !joined.is_empty() {
-                    return Vec::new();
-                }
+            if joined.is_empty() {
                 break;
+            }
+            if run.len() + joined.len() > LIMIT_GLYPHS {
+                return None;
             }
             for at in joined {
                 let glyph = &self.glyphs[at];
@@ -530,24 +520,126 @@ impl PageText {
                 run.push(at);
             }
         }
+        run.sort_unstable();
+        Some(run)
+    }
+
+    /// The box `run` takes across: from where its first glyph starts to where its last ends.
+    fn span(&self, run: &[usize]) -> (f64, f64) {
+        run.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(x0, x1), at| {
+            let glyph = &self.glyphs[*at];
+            (x0.min(glyph.x), x1.max(glyph.x + glyph.advance))
+        })
+    }
+
+    /// One limit of a displayed big operator at `op_at` (centred on `middle`), over it (`above`) or under it: the
+    /// nearest run of smaller glyphs within [`LIMIT_REACH`] of the operator's size, centred on it, with no glyph of
+    /// the text's size set close beside it (a subscript's base, a line of a formula or of text). None when there
+    /// is no such run.
+    fn stacked_limit(&self, op_at: usize, middle: f64, above: bool, taken: &[bool]) -> Vec<usize> {
+        let op = &self.glyphs[op_at];
+        let pool: Vec<usize> = (0..self.glyphs.len())
+            .filter(|at| {
+                let glyph = &self.glyphs[*at];
+                let rise = glyph.y - op.y;
+                let within = if above {
+                    rise > op.size * 0.05 && rise < op.size * (LIMIT_REACH + 0.5)
+                } else {
+                    rise < -op.size * 0.05 && rise > -op.size * (LIMIT_REACH + 0.5)
+                };
+                *at != op_at && !taken[*at] && within && small_beside(glyph, op.size)
+            })
+            .collect();
+        // the candidates under or over the operator itself, the largest first (a limit's own scripts are smaller
+        // and may be nearer), then the nearest
+        let mut seeds: Vec<usize> = pool
+            .iter()
+            .copied()
+            .filter(|at| {
+                // the limit within reach; its own scripts may sit a little further out
+                let glyph = &self.glyphs[*at];
+                (glyph.y - op.y).abs() < op.size * LIMIT_REACH
+                    && glyph.x <= op.x + op.advance
+                    && glyph.x + glyph.advance >= op.x
+            })
+            .collect();
+        seeds.sort_by(|a, b| {
+            let rise = |at: &usize| (self.glyphs[*at].y - op.y).abs();
+            let size = |at: &usize| self.glyphs[*at].size;
+            (size(b) * 10.0).round().total_cmp(&(size(a) * 10.0).round()).then(rise(a).total_cmp(&rise(b)))
+        });
+        let Some(&seed) = seeds.first() else { return Vec::new() };
+        let Some(run) = self.grown(seed, &pool, None) else { return Vec::new() };
+        let (x0, x1) = self.span(&run);
         // centred on the operator: a script set beside it (`\nolimits`, an integral's) starts where it ends
         if ((x0 + x1) / 2.0 - middle).abs() > (op.advance * 0.3).max(op.size * 0.3) {
             return Vec::new();
         }
-        // nothing else close by it: not a piece of a line of text or of a formula
+        // no glyph of the text's size close by it: not a piece of a line of text or of a formula
+        let (baseline, small) = (self.glyphs[seed].y, self.glyphs[seed].size);
         let crowded = self.glyphs.iter().enumerate().any(|(at, other)| {
             at != op_at
                 && !run.contains(&at)
                 && !other.text.trim().is_empty()
-                && (other.y - baseline).abs() < small * 0.8
+                && other.size >= op.size * SCRIPT_SMALLER
+                && (other.y - baseline).abs() < small * 0.6
                 && other.x <= x1 + small * 0.6
                 && other.x + other.advance >= x0 - small * 0.6
         });
-        if crowded {
-            return Vec::new();
-        }
-        run.sort_unstable();
-        run
+        if crowded { Vec::new() } else { run }
+    }
+
+    /// The limits of a big operator at `op_at` set beside it, as in a line of text (`\nolimits`, an integral's):
+    /// runs of smaller glyphs starting right where it ends, before the formula goes on at the text's size; one over
+    /// the formula's middle (its math axis, a quarter of the text's size over its baseline) is the upper limit, one
+    /// under it the lower, each taken whole with its own scripts. (lower, upper), either empty.
+    fn side_limits(&self, op_at: usize, taken: &[bool]) -> (Vec<usize>, Vec<usize>) {
+        let op = &self.glyphs[op_at];
+        let end = op.x + op.advance;
+        let text_sized = |at: usize| {
+            let glyph = &self.glyphs[at];
+            at != op_at
+                && !taken[at]
+                && glyph.size.is_finite()
+                && glyph.size >= op.size * SCRIPT_SMALLER
+                && !glyph.text.trim().is_empty()
+                && (glyph.y - op.y).abs() < op.size * 1.5
+        };
+        // the formula's baseline: the glyph of the text's size that goes on after the operator, else the one before
+        let after = (op_at + 1..self.glyphs.len()).find(|at| text_sized(*at) && self.glyphs[*at].x >= end - 1.0);
+        let before = (0..op_at).rev().find(|at| text_sized(*at) && self.glyphs[*at].x <= op.x + 1.0);
+        let Some(body) = after.or(before).map(|at| &self.glyphs[at]) else { return (Vec::new(), Vec::new()) };
+        let goes_on = after.map_or(f64::INFINITY, |at| self.glyphs[at].x);
+        let axis = body.y + body.size * 0.25;
+        let pool: Vec<usize> = (0..self.glyphs.len())
+            .filter(|at| {
+                let glyph = &self.glyphs[*at];
+                *at != op_at
+                    && !taken[*at]
+                    && small_beside(glyph, body.size)
+                    && glyph.x >= end - glyph.size * 0.5
+                    && glyph.x < goes_on
+                    && (glyph.y - axis).abs() < body.size * 1.2
+            })
+            .collect();
+        // a limit starts right where the operator ends: the first glyph over the axis, and the first under it
+        let seed = |over: bool| {
+            pool.iter()
+                .copied()
+                .filter(|at| {
+                    let glyph = &self.glyphs[*at];
+                    glyph.x <= end + body.size * 0.4 && (glyph.y > axis) == over
+                })
+                .min_by(|a, b| {
+                    let (a, b) = (&self.glyphs[*a], &self.glyphs[*b]);
+                    a.x.total_cmp(&b.x).then(b.size.total_cmp(&a.size))
+                })
+        };
+        let (upper_seed, lower_seed) = (seed(true), seed(false));
+        let grow = |seed: Option<usize>, other: Option<usize>| {
+            seed.and_then(|seed| self.grown(seed, &pool, other.map(|other| self.glyphs[other].y))).unwrap_or_default()
+        };
+        (grow(lower_seed, upper_seed), grow(upper_seed, lower_seed))
     }
 
     /// The page's text, and its lines with the boxes they take.
@@ -1156,6 +1248,32 @@ mod tests {
         page.laid_out().0
     }
 
+    #[test]
+    #[ignore = "prints the glyphs around each big operator of the PDF named by CONSTELLATE_GLYPHS_PDF"]
+    fn glyphs_around_big_operators() {
+        let path = std::env::var("CONSTELLATE_GLYPHS_PDF").unwrap();
+        let mut document = pdf_extract::Document::load_mem(&std::fs::read(path).unwrap()).unwrap();
+        fonts::mend(&mut document);
+        for number in 1.. {
+            let mut output = PageText::default();
+            if pdf_extract::output_doc_page(&document, &mut output, number).is_err() {
+                break;
+            }
+            for (at, glyph) in output.glyphs.iter().enumerate() {
+                if !BIG_OPERATORS.contains(&glyph.text.trim()) {
+                    continue;
+                }
+                println!("page {number} glyph {at}");
+                for (near, other) in output.glyphs.iter().enumerate().skip(at.saturating_sub(10)).take(30) {
+                    println!(
+                        "  {near:5} {:8.2} {:8.2} size {:5.2} adv {:5.2} {:?}",
+                        other.x, other.y, other.size, other.advance, other.text
+                    );
+                }
+            }
+        }
+    }
+
     /// `text`'s lines, trimmed, the empty ones left out.
     fn lines_of(text: &str) -> Vec<&str> {
         text.lines().map(str::trim).filter(|line| !line.is_empty()).collect()
@@ -1191,6 +1309,74 @@ mod tests {
             (82.0, 600.0, 10.0, 5.0, "f"),
         ]);
         assert_eq!(lines_of(&text), ["∏_{i∈I} x", "∫_{a}^{b} f"], "{text:?}");
+    }
+
+    #[test]
+    fn limits_set_beside_a_sum_are_written_lower_first_and_the_formula_after_them_is_not_part_of_them() {
+        // "Acc = sum_{i=1}^{n} Acc_M" as a text-style sum (as measured on a real paper): the sum hangs from its top,
+        // the upper limit is raised over the formula's middle and the lower limit "i=1" lowered under it, both right
+        // where the sum ends; the formula goes on at the text's size, with a subscript of its own
+        let text = laid_out(&[
+            (290.0, 446.56, 9.96, 5.0, "x"),
+            (300.0, 446.56, 9.96, 7.75, "="),
+            (316.42, 454.03, 9.96, 10.52, "∑"),
+            (326.93, 451.57, 6.97, 4.92, "n"),
+            (326.93, 443.57, 6.97, 2.82, "i"),
+            (329.75, 443.57, 6.97, 6.12, "="),
+            (335.87, 443.57, 6.97, 3.97, "1"),
+            (342.0, 446.56, 9.96, 7.19, "A"),
+            (349.19, 446.56, 9.96, 4.42, "c"),
+            (353.61, 446.56, 9.96, 4.42, "c"),
+            (358.04, 445.06, 6.97, 7.6, "M"),
+        ]);
+        assert_eq!(lines_of(&text), ["x = ∑_{i=1}^{n} Acc_{M}"], "{text:?}");
+        // a lower limit alone, the formula after it with its own subscript
+        let text = laid_out(&[
+            (289.64, 338.09, 9.96, 10.52, "∑"),
+            (300.15, 327.63, 6.97, 2.82, "i"),
+            (302.97, 327.63, 6.97, 5.37, "∈"),
+            (308.34, 327.63, 6.97, 4.52, "I"),
+            (315.22, 330.62, 9.96, 4.88, "y"),
+            (320.1, 329.12, 6.97, 2.82, "i"),
+        ]);
+        assert_eq!(lines_of(&text), ["∑_{i∈I} y_{i}"], "{text:?}");
+    }
+
+    #[test]
+    fn a_limit_under_a_displayed_sum_keeps_its_own_scripts_and_the_formula_stays_in_one_block() {
+        // "= sum_{i in T^{(k)}_d} v_i" as a display sets it (as measured on a real paper): the limit's own
+        // superscript and subscript are smaller still, and nothing is cut from the formula by a blank line
+        let text = laid_out(&[
+            (354.63, 127.19, 9.96, 7.75, "="),
+            (401.54, 136.66, 9.96, 14.39, "∑"),
+            (396.59, 112.67, 6.97, 2.82, "i"),
+            (399.41, 112.67, 6.97, 5.37, "∈"),
+            (404.78, 112.67, 6.97, 4.52, "T"),
+            (411.13, 116.32, 4.98, 2.7, "("),
+            (413.83, 116.32, 4.98, 3.78, "k"),
+            (417.68, 116.32, 4.98, 2.7, ")"),
+            (409.29, 110.26, 4.98, 3.68, "d"),
+            (422.54, 127.19, 9.96, 4.83, "v"),
+            (427.37, 125.7, 6.97, 2.82, "i"),
+        ]);
+        assert!(!text.trim().contains('\n'), "one line, no paragraph break: {text:?}");
+        assert_eq!(lines_of(&text), ["= ∑_{i∈T^{(k)}_{d}} v_{i}"], "{text:?}");
+        // a limit of the operator before it on the same line ("sup_{f in F}") is not the sum's, nor in its way
+        let text = laid_out(&[
+            (290.0, 466.84, 9.96, 5.0, "s"),
+            (295.07, 466.84, 9.96, 5.54, "u"),
+            (300.61, 466.84, 9.96, 5.54, "p"),
+            (290.42, 458.39, 6.97, 3.89, "f"),
+            (295.09, 458.39, 6.97, 5.37, "∈"),
+            (300.45, 458.39, 6.97, 5.71, "F"),
+            (313.26, 479.29, 6.97, 4.92, "n"),
+            (308.53, 476.3, 9.96, 14.39, "∑"),
+            (309.27, 455.08, 6.97, 2.82, "i"),
+            (312.09, 455.08, 6.97, 6.12, "="),
+            (318.2, 455.08, 6.97, 3.97, "1"),
+            (322.92, 466.84, 9.96, 3.87, "⟨"),
+        ]);
+        assert!(text.contains("∑_{i=1}^{n}⟨"), "{text:?}");
     }
 
     #[test]
