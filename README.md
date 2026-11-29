@@ -1,8 +1,31 @@
 # Constellate
 
+**[Website](https://patchoulis.github.io/ConstellateWebsite/)** ·
+**[Download the latest release](../../releases/latest)** · [What changed](CHANGELOG.md)
+
+![The communities of a run of 12,487 papers, each a glowing cluster named for what its papers share](docs/images/overview.png)
+
 Take a set of papers (a conference's accepted papers, or everything submitted to arXiv in a date range), embed
 them, split them into communities with Fiedler vectors, and explore the result as a field of glowing clusters you
 can zoom into and read papers from. Everything is computed on your own computer.
+
+## What it looks like
+
+The pictures are of version 0.2.5 on a run of the papers accepted at NeurIPS 2025 and ICML 2026: 12,487 papers in
+24 communities.
+
+| A community, split into its sub-communities                                                                             | What its papers share, written by a language model                                            |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| ![One community zoomed in: four sub-communities, each a patch of dots named for its subject](docs/images/community.png) | ![The community's description, with the terms that set it apart](docs/images/description.png) |
+
+| Many marked papers, shown as a highlighted region                                                           | A paper's text, with its figures drawn from the PDF                                                         |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| ![100 marked papers lit in three communities while the rest of the graph is dimmed](docs/images/region.png) | ![The Text tab of a paper: a figure, its caption and a link to its page in the PDF](docs/images/reader.png) |
+
+The figure in the last picture is Figure 3 of "Seeing is Solving: Unlocking Efficient Multimodal RL via View
+Alignment" (ICML 2026), shown as the app draws it from the paper's PDF; it belongs to the paper's authors.
+
+## What is in this repository
 
 ```
 apps/engine         Rust: paper sources, the library, embeddings, communities, descriptions, the HTTP API
