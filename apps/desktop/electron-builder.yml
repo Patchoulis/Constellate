@@ -28,8 +28,10 @@ win:
   artifactName: Constellate-Setup-${version}.${ext}
 nsis:
   oneClick: true
-  # the installer does not open the app itself: a silent install must not start a second copy behind the user's
-  runAfterFinish: false
+  # an installer run by hand (an update over the installed copy, which it closes first) opens the app again when it
+  # is done. A silent one (/S) does not: electron-builder's one-click template starts the app only when the install
+  # is not silent, or when --force-run is passed, as it always did (installSection.nsh)
+  runAfterFinish: true
   perMachine: false
   createDesktopShortcut: true
   createStartMenuShortcut: true

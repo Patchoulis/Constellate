@@ -86,7 +86,18 @@ const TIER_LABEL: Record<Acceptance | "none", string> = {
 	none: "Not from a conference",
 };
 
-/** The placements by acceptance tier (orals first) or by year (oldest first); groups with no paper left out. */
+/** Is `key` a tier the interface knows (and so has words for)? */
+function known(key: string): key is Acceptance | "none" {
+	return (TIERS as readonly string[]).includes(key);
+}
+
+/** A tier's row name: the known ones in words, one the interface does not know as the engine named it. */
+function tierLabel(key: string): string {
+	return known(key) ? TIER_LABEL[key] : key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/** The placements by acceptance tier (orals first, then any tier the interface does not know, then papers not
+ *  from a conference) or by year (oldest first); groups with no paper left out, so the rows add up to the total. */
 export function breakdown(rows: StanceRow[], by: "tier" | "year"): Breakdown[] {
 	const groups = new Map<string, StanceRow[]>();
 	for (const row of rows) {
@@ -95,11 +106,15 @@ export function breakdown(rows: StanceRow[], by: "tier" | "year"): Breakdown[] {
 	}
 	const keys =
 		by === "tier"
-			? TIERS.filter((tier) => groups.has(tier))
+			? [
+					...TIERS.filter((tier) => tier !== "none" && groups.has(tier)),
+					...[...groups.keys()].filter((key) => !known(key)).sort(),
+					...(groups.has("none") ? ["none"] : []),
+				]
 			: [...groups.keys()].sort((a, b) => (a === "unknown" ? 1 : b === "unknown" ? -1 : Number(a) - Number(b)));
 	return keys.map((key) => {
 		const placed = groups.get(key) ?? [];
-		const label = by === "tier" ? TIER_LABEL[key as Acceptance | "none"] : key === "unknown" ? "Year not known" : key;
+		const label = by === "tier" ? tierLabel(key) : key === "unknown" ? "Year not known" : key;
 		return { key, label, counts: tally(placed), papers: placed.length };
 	});
 }

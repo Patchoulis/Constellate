@@ -108,6 +108,30 @@ test("the installed program file names the product, so that Windows names Conste
 	assert.match(builder, /^ {2}icon: icon\.png$/m, "its icon");
 });
 
+test("an installer run by hand opens the app again when it is done, and a silent one does not", (t) => {
+	const builder = fs.readFileSync(path.join(__dirname, "electron-builder.yml"), "utf8");
+	const nsis = /^nsis:\n((?: {2}.*\n)+)/m.exec(builder)?.[1] ?? "";
+	assert.match(nsis, /^ {2}oneClick: true$/m, "the one-click installer, whose template is read below");
+	assert.match(nsis, /^ {2}runAfterFinish: true$/m);
+	// the template electron-builder fills: with RUN_AFTER_FINISH defined it starts the app only when the install is
+	// not silent (or --force-run is asked for)
+	let template;
+	try {
+		template = fs.readFileSync(
+			path.join(path.dirname(require.resolve("app-builder-lib/package.json")), "templates", "nsis", "installSection.nsh"),
+			"utf8",
+		);
+	} catch (error) {
+		if (process.env.CI) throw error;
+		return t.skip(`electron-builder is not installed (${error.message.split("\n")[0]})`);
+	}
+	assert.match(
+		template,
+		/!ifdef RUN_AFTER_FINISH\s+\$\{ifNot\} \$\{Silent\}\s+\$\{orIf\} \$\{isForceRun\}\s+!insertmacro doStartApp/,
+		"a silent install never starts the app unless --force-run is passed",
+	);
+});
+
 test("the Linux packages are named, pictured and filed as the app", () => {
 	const builder = fs.readFileSync(path.join(__dirname, "electron-builder.yml"), "utf8");
 	const linux = /^linux:\n((?: {2}.*\n)+)/m.exec(builder)?.[1] ?? "";

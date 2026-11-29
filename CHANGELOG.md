@@ -5,6 +5,25 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- On Windows, running a newer installer by hand over the installed app opens Constellate again when it is done. A
+  silent install (`/S`) still does not open it.
+
+### Fixed
+
+- A paper's text writes the limits of a displayed sum, product, union, intersection or integral with it, as
+  `∑_{k=1}^{K}`, instead of on lines of their own inside the formula. Papers already read are read again the next
+  time they are opened. Answers already paid for are kept, checked against the text as it now reads; a passage's
+  explanation, or a citation's reading whose sentence changed, is asked for again.
+- In the extraction table, a column's filter no longer shows one choice while the table keeps the papers of another
+  (for example "0 papers" under a column no paper states): a choice the column does not offer falls back to "every
+  paper".
+- The stances breakdown by acceptance tier keeps a tier it does not know under its own name, so its rows always add
+  up to the number of papers.
+- In a paper's citation network, the card under the mouse no longer names another work for a moment when the
+  network is read again.
+
 ## [0.2.4] - 2026-11-28
 
 ### Changed

@@ -16,6 +16,7 @@ import {
 	citesOf,
 	citesSplit,
 	confidenceNote,
+	hoveredIn,
 	layoutNetwork,
 	linkTag,
 	networkSourceLine,
@@ -86,6 +87,15 @@ test("prior work is left of the seed and derivative work right of it, older furt
 		picture.ticks.map((tick) => tick.year),
 		[2010, 2016, 2022, 2023, 2024],
 	);
+});
+
+test("a hovered work belongs to the network it was hovered on, not to the one read again in its place", () => {
+	const kept = network([work("a", 2019, 4), work("b", 2020, 1)], []);
+	const fresh = network([work("c", 2021, 0)], [work("a", 2024, 4)]);
+	const held = { index: 2, network: kept };
+	assert.equal(hoveredIn(held, kept), 2);
+	assert.equal(hoveredIn(held, fresh), null, "index 2 of the fresh network is another work");
+	assert.equal(hoveredIn(null, kept), null);
 });
 
 test("the same network always gives the same picture, whatever order its works came in", () => {

@@ -64,6 +64,28 @@ test("the placements are broken down by acceptance tier, orals first, and by yea
 	);
 });
 
+test("a tier the interface does not know keeps its own row, so the tiers add up to the total", () => {
+	const more: StanceRow[] = [
+		...rows,
+		row("w", { group: "supports", evidence: [evidence] }, "workshop" as StanceRow["tier"]),
+		row("x", { group: "supports", evidence: [evidence] }, "workshop" as StanceRow["tier"]),
+	];
+	const tiers = breakdown(more, "tier");
+	assert.deepEqual(
+		tiers.map((line) => [line.label, line.papers]),
+		[
+			["Orals", 2],
+			["Posters", 3],
+			["Workshop", 2],
+			["Not from a conference", 1],
+		],
+	);
+	assert.equal(
+		tiers.reduce((sum, line) => sum + line.papers, 0),
+		more.length,
+	);
+});
+
 test("what the pre-filter skipped is said with its denominator and its words", () => {
 	const filter: StanceFilter = { papers: 739, related: 327, unrelated: 412, include_unrelated: false, terms: ["synthetic", "pre"] };
 	assert.equal(

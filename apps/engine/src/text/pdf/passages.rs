@@ -46,7 +46,8 @@ use crate::text::pattern;
 /// 2: the characters of math fonts are read through the fonts' own encodings (`super::fonts`), what cannot be read
 /// is marked [`super::UNREADABLE`], and the pieces of one displayed formula are kept together.
 /// 3: where each figure and table is drawn ([`Passages::figures`]).
-pub const READER: u32 = 3;
+/// 4: the limits of a displayed sum, product, union, intersection or integral written with it (`∑_{k=1}^{K}`).
+pub const READER: u32 = 4;
 
 /// Top and bottom lines of a page looked at for running headers, footers and page numbers.
 const EDGE_LINES: usize = 3;
