@@ -599,6 +599,21 @@ mod tests {
     }
 
     #[test]
+    fn a_paper_read_before_the_limits_of_sums_were_written_with_them_is_read_again_when_next_opened() {
+        // version 3 (released with 0.2.3 and 0.2.4) left a displayed sum's limits on lines of their own
+        const BEFORE_LIMITS: i64 = 3;
+        assert!(i64::from(READER) > BEFORE_LIMITS);
+        let (_folder, library) = library_with(&["2502.10158"]);
+        library.keep_pdf("2502.10158", format!("%PDF {PAGE}").as_bytes()).unwrap();
+        let reader = Counting::default();
+        texts(&library, &reader, &["2502.10158"]);
+        library.connection().execute("UPDATE paper_passages SET reader = ?1", [BEFORE_LIMITS]).unwrap();
+        let again = texts(&library, &reader, &["2502.10158"]);
+        assert_eq!(reader.times()[PAGE], 2, "read again by this reader");
+        assert!(matches!(&again[0], PaperReading::Read(passages) if passages.reader == READER));
+    }
+
+    #[test]
     fn a_paper_read_before_math_fonts_were_read_right_is_read_again_when_next_opened() {
         // version 1 read the codes of TeX's math fonts through a text encoding ("pk, uq P rKs")
         const BEFORE_MATH_FONTS: i64 = 1;

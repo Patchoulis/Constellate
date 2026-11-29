@@ -570,6 +570,14 @@ mod tests {
             let older = key_with_reader(Feature::Answers, "claude-opus-5-5", 1, reader, &["a", "b"], "What is new?");
             assert!(now.older.contains(&older), "reader {reader}");
         }
+        // every reader a release has read with is an older one now: 3 was released with 0.2.3 and 0.2.4, and what
+        // was paid for under it is still found
+        const RELEASED: u32 = 3;
+        assert!(READER > RELEASED, "a reader that changes the text read is a new one");
+        for reader in 1..=RELEASED {
+            let older = key_with_reader(Feature::Answers, "claude-opus-5-5", 1, reader, &["a", "b"], "What is new?");
+            assert!(now.older.contains(&older), "released reader {reader}");
+        }
         // what a feature keeps of its own (no model) is found where it was kept too
         let list = AnswerKey::of_feature(Feature::Stances, 1, &[], "questions");
         assert_eq!(list.as_str(), key_before_providers(Feature::Stances, "", 1, &[], "questions"));

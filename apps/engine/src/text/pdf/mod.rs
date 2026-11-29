@@ -258,6 +258,10 @@ impl Glyph {
 ///   citation's mark: "models.12") is left as it was, since the citation reader reads it so.
 /// - A fraction (glyphs over and under a short horizontal rule the page draws) is written
 ///   `(numerator)/(denominator)` where it stands: neither read as "1 |T|" nor cut out of its formula.
+/// - The limits of a displayed big operator (a run of smaller glyphs centred right over or right under a sum, a
+///   product, a union, an intersection or an integral) are written with it, `∑_{k=1}^{K}`, where the operator or
+///   its first limit is drawn, instead of standing on lines of their own inside the formula ("K∑ / k=1"). Like the
+///   scripts' marks they are part of the text addresses count in.
 ///
 /// A heading or a footnote is not that much larger or smaller than the text around it, so it is still set apart as
 /// before.
@@ -282,6 +286,15 @@ const SCRIPT_GAP: f64 = 2.4;
 const SCRIPT_SMALLER: f64 = 0.85;
 /// ...and raised or lowered by more than this share of its base's size, and less than its whole size.
 const SCRIPT_SHIFT: f64 = 0.1;
+/// The big operators whose limits are set over and under them in a display, in their text and display forms alike
+/// (the fonts give both the same character).
+const BIG_OPERATORS: [&str; 18] =
+    ["∑", "∏", "∐", "⋃", "⋂", "⋀", "⋁", "⨁", "⨂", "⨀", "⨄", "⨆", "⨅", "∫", "∬", "∭", "∮", "∯"];
+/// How far from a big operator's baseline, in its size, a limit's baseline may be: TeX's display sum hangs from its
+/// reference point, and its lower limit sits a little over twice the size below it (see [`SCRIPT_GAP`]).
+const LIMIT_REACH: f64 = 2.6;
+/// A limit longer than this many glyphs is not taken for one.
+const LIMIT_GLYPHS: usize = 40;
 
 /// Is `glyph` raised (1) or lowered (-1) as a script of a base of `size` on `baseline`, or not a script (0)?
 fn script_of(glyph: &Glyph, baseline: f64, size: f64) -> i8 {
@@ -423,9 +436,124 @@ impl PageText {
         (taken, standing)
     }
 
+    /// The limits of the page's displayed big operators: for each sum, product, union, intersection or integral with
+    /// a run of smaller glyphs centred right over or right under it, the operator and those glyphs (marked `taken`)
+    /// become one glyph standing where the first of them is drawn, written `∑_{lower}^{upper}`. Glyphs already
+    /// taken by a fraction are left to it.
+    fn limits(&self, taken: &mut [bool], standing: &mut [Option<Glyph>]) {
+        for op_at in 0..self.glyphs.len() {
+            let op = &self.glyphs[op_at];
+            if taken[op_at] || !op.size.is_finite() || op.size <= 0.0 || !BIG_OPERATORS.contains(&op.text.trim()) {
+                continue;
+            }
+            let middle = op.x + op.advance.max(0.0) / 2.0;
+            let upper = self.limit_run(op_at, middle, true, taken);
+            let lower = self.limit_run(op_at, middle, false, taken);
+            if upper.is_empty() && lower.is_empty() {
+                continue;
+            }
+            let mut text = op.text.trim().to_owned();
+            for (run, mark) in [(&lower, "_{"), (&upper, "^{")] {
+                if !run.is_empty() {
+                    let glyphs: Vec<&Glyph> = run.iter().map(|at| &self.glyphs[*at]).collect();
+                    text.push_str(mark);
+                    text.push_str(&group_text(&glyphs));
+                    text.push('}');
+                }
+            }
+            let first = *upper.iter().chain(&lower).chain([&op_at]).min().unwrap_or(&op_at);
+            for at in upper.iter().chain(&lower).chain([&op_at]) {
+                taken[*at] = true;
+            }
+            standing[first] = Some(Glyph { text, word_start: true, ..op.clone() });
+        }
+    }
+
+    /// The glyphs of one limit of the big operator at `op_at` (centred on `middle`), over it (`above`) or under it:
+    /// the nearest run of smaller glyphs on one baseline, within [`LIMIT_REACH`] of the operator's size, centred on
+    /// it, and with nothing else set close beside it (a subscript's base, a line of a formula). None when there is
+    /// no such run.
+    fn limit_run(&self, op_at: usize, middle: f64, above: bool, taken: &[bool]) -> Vec<usize> {
+        let op = &self.glyphs[op_at];
+        let candidate = |at: usize| {
+            let glyph = &self.glyphs[at];
+            let rise = glyph.y - op.y;
+            let within = if above {
+                rise > op.size * 0.05 && rise < op.size * LIMIT_REACH
+            } else {
+                rise < -op.size * 0.05 && rise > -op.size * LIMIT_REACH
+            };
+            at != op_at
+                && !taken[at]
+                && within
+                && glyph.size.is_finite()
+                && glyph.size > 0.0
+                && glyph.size < op.size * SCRIPT_SMALLER
+                && !glyph.text.trim().is_empty()
+        };
+        // the candidates under or over the operator itself, nearest baseline first
+        let mut seeds: Vec<usize> = (0..self.glyphs.len())
+            .filter(|at| candidate(*at))
+            .filter(|at| {
+                let glyph = &self.glyphs[*at];
+                glyph.x <= op.x + op.advance && glyph.x + glyph.advance >= op.x
+            })
+            .collect();
+        seeds.sort_by(|a, b| (self.glyphs[*a].y - op.y).abs().total_cmp(&(self.glyphs[*b].y - op.y).abs()));
+        let Some(&seed) = seeds.first() else { return Vec::new() };
+        let baseline = self.glyphs[seed].y;
+        let small = self.glyphs[seed].size;
+        let on_line = |at: usize| (self.glyphs[at].y - baseline).abs() < small * 0.15;
+        // the run: glyphs on that baseline joined to it by no more than a space
+        let line: Vec<usize> = (0..self.glyphs.len()).filter(|at| candidate(*at) && on_line(*at)).collect();
+        let (mut x0, mut x1) = (self.glyphs[seed].x, self.glyphs[seed].x + self.glyphs[seed].advance);
+        let mut run = vec![seed];
+        loop {
+            let joined: Vec<usize> = line
+                .iter()
+                .copied()
+                .filter(|at| !run.contains(at))
+                .filter(|at| {
+                    let glyph = &self.glyphs[*at];
+                    glyph.x <= x1 + small * 0.6 && glyph.x + glyph.advance >= x0 - small * 0.6
+                })
+                .collect();
+            if joined.is_empty() || run.len() + joined.len() > LIMIT_GLYPHS {
+                if !joined.is_empty() {
+                    return Vec::new();
+                }
+                break;
+            }
+            for at in joined {
+                let glyph = &self.glyphs[at];
+                (x0, x1) = (x0.min(glyph.x), x1.max(glyph.x + glyph.advance));
+                run.push(at);
+            }
+        }
+        // centred on the operator: a script set beside it (`\nolimits`, an integral's) starts where it ends
+        if ((x0 + x1) / 2.0 - middle).abs() > (op.advance * 0.3).max(op.size * 0.3) {
+            return Vec::new();
+        }
+        // nothing else close by it: not a piece of a line of text or of a formula
+        let crowded = self.glyphs.iter().enumerate().any(|(at, other)| {
+            at != op_at
+                && !run.contains(&at)
+                && !other.text.trim().is_empty()
+                && (other.y - baseline).abs() < small * 0.8
+                && other.x <= x1 + small * 0.6
+                && other.x + other.advance >= x0 - small * 0.6
+        });
+        if crowded {
+            return Vec::new();
+        }
+        run.sort_unstable();
+        run
+    }
+
     /// The page's text, and its lines with the boxes they take.
     fn laid_out(&self) -> (String, Vec<figures::Line>) {
-        let (taken, standing) = self.fractions();
+        let (mut taken, mut standing) = self.fractions();
+        self.limits(&mut taken, &mut standing);
         let glyphs: Vec<Glyph> = self
             .glyphs
             .iter()
@@ -1006,6 +1134,78 @@ mod tests {
         assert_eq!(blocks.len(), 1, "one displayed formula, one block: {text:?}");
         assert!(blocks[0].contains("(1)/(n)"), "{blocks:?}");
         assert!(blocks[0].starts_with("v :="), "the left side kept with the right: {blocks:?}");
+    }
+
+    /// The text laid out from glyphs given as (x, baseline, size, advance, text), each the start of a word.
+    fn laid_out(glyphs: &[(f64, f64, f64, f64, &str)]) -> String {
+        let page = PageText {
+            glyphs: glyphs
+                .iter()
+                .map(|&(x, y, size, advance, text)| Glyph { x, y, size, advance, text: text.to_owned(), word_start: true })
+                .collect(),
+            top: 792.0,
+            ..PageText::default()
+        };
+        page.laid_out().0
+    }
+
+    /// `text`'s lines, trimmed, the empty ones left out.
+    fn lines_of(text: &str) -> Vec<&str> {
+        text.lines().map(str::trim).filter(|line| !line.is_empty()).collect()
+    }
+
+    #[test]
+    fn the_limits_over_and_under_a_displayed_sum_are_written_with_it_in_reading_order() {
+        // "R = sum_{k=1}^{K} r" as TeX draws a display with Computer Modern: the sum (10 points, 14.4 wide) hangs
+        // from a reference point near its top, raised above the formula's baseline at 690; the upper limit is drawn
+        // first, a little over that point, and the lower one two sizes under it
+        let text = laid_out(&[
+            (72.0, 690.0, 10.0, 7.2, "R"),
+            (82.0, 690.0, 10.0, 5.8, "="),
+            (98.85, 701.5, 7.0, 4.7, "K"),
+            (94.0, 699.5, 10.0, 14.4, "∑"),
+            (95.45, 679.5, 7.0, 3.5, "k"),
+            (98.95, 679.5, 7.0, 4.1, "="),
+            (103.05, 679.5, 7.0, 3.9, "1"),
+            (111.0, 690.0, 10.0, 3.3, "r"),
+        ]);
+        assert_eq!(lines_of(&text), ["R = ∑_{k=1}^{K} r"], "{text:?}");
+        // a product with only a lower limit, its operator drawn first; and an integral with both, set with its
+        // reference point on the baseline (an OpenType font) and the limits further out
+        let text = laid_out(&[
+            (72.0, 650.0, 10.0, 12.0, "∏"),
+            (74.0, 638.0, 7.0, 3.0, "i"),
+            (77.0, 638.0, 7.0, 4.0, "∈"),
+            (81.0, 638.0, 7.0, 3.0, "I"),
+            (86.0, 650.0, 10.0, 5.0, "x"),
+            (72.0, 600.0, 10.0, 6.0, "∫"),
+            (73.5, 614.0, 7.0, 3.0, "b"),
+            (73.5, 592.0, 7.0, 3.0, "a"),
+            (82.0, 600.0, 10.0, 5.0, "f"),
+        ]);
+        assert_eq!(lines_of(&text), ["∏_{i∈I} x", "∫_{a}^{b} f"], "{text:?}");
+    }
+
+    #[test]
+    fn scripts_beside_an_operator_footnote_marks_and_prose_are_not_taken_for_limits() {
+        // a sum in a line of text, its scripts set beside it (\nolimits), then a footnote's mark after a word
+        let text = laid_out(&[
+            (72.0, 700.0, 10.0, 25.0, "where"),
+            (100.0, 700.0, 10.0, 9.0, "∑"),
+            (109.0, 697.0, 7.0, 2.0, "i"),
+            (109.0, 704.5, 7.0, 4.0, "n"),
+            (115.0, 700.0, 10.0, 5.0, "x"),
+            (124.0, 700.0, 10.0, 30.0, "models."),
+            (154.5, 704.0, 7.0, 7.0, "12"),
+        ]);
+        assert_eq!(lines_of(&text), ["where ∑_{i}^{n} x models.12"], "{text:?}");
+        // a small line of text centred under a sum, but with a word close beside it: a footnote, not a limit
+        let text = laid_out(&[
+            (100.0, 700.0, 10.0, 10.0, "∑"),
+            (100.0, 686.0, 7.0, 10.0, "note"),
+            (88.0, 690.0, 10.0, 10.0, "see"),
+        ]);
+        assert!(!text.contains("_{"), "{text:?}");
     }
 
     #[test]
