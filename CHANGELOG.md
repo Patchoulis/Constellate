@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-28
+
 ### Changed
 
 - On Windows, running a newer installer by hand over the installed app opens Constellate again when it is done. A
@@ -12,8 +14,9 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- A paper's text writes the limits of a displayed sum, product, union, intersection or integral with it, as
-  `∑_{k=1}^{K}`, instead of on lines of their own inside the formula. Papers already read are read again the next
+- A paper's text writes the limits of a sum, product, union, intersection or integral with it, as `∑_{k=1}^{K}`,
+  whether the paper sets them over and under the sign or beside it, instead of on lines of their own or loose in
+  the formula. Papers already read are read again the next
   time they are opened. Answers already paid for are kept, checked against the text as it now reads; a passage's
   explanation, or a citation's reading whose sentence changed, is asked for again.
 - In the extraction table, a column's filter no longer shows one choice while the table keeps the papers of another
@@ -549,7 +552,8 @@ The first release.
   limited to the sites papers are published on.
 - PDFs are fetched only from the publishers' hosts, with a size and time limit.
 
-[Unreleased]: https://github.com/Patchoulis/Constellate/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/Patchoulis/Constellate/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/Patchoulis/Constellate/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Patchoulis/Constellate/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Patchoulis/Constellate/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Patchoulis/Constellate/compare/v0.2.1...v0.2.2
