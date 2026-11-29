@@ -73,7 +73,8 @@ Download the newer release and install it the same way, over the one you have. N
 first, and your library, runs, settings and the embedding model are kept.
 
 - **Windows:** run the new `Constellate-Setup-x.y.z.exe`. It closes Constellate if it is open, replaces the program
-  and leaves `%LOCALAPPDATA%\Constellate` as it is. Open Constellate again from the Start menu or the desktop.
+  and leaves `%LOCALAPPDATA%\Constellate` as it is, then opens Constellate again. A silent install
+  (`Constellate-Setup-x.y.z.exe /S`) does not open it; open it from the Start menu or the desktop.
 - **Linux:** `sudo apt install ./Constellate-x.y.z-amd64.deb` replaces the installed version; an AppImage is
   replaced by the new file. `~/.local/share/constellate` is not touched.
 
