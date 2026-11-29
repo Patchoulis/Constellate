@@ -143,6 +143,18 @@ export function layoutNetwork(network: CitationNetwork, seedYear: number | null,
 	return { works, lines, ticks };
 }
 
+/** The work under the mouse: an index into the picture of the network it was hovered on, kept with that network. */
+export interface HoveredWork {
+	index: number;
+	network: CitationNetwork;
+}
+
+/** The hovered index for the network drawn now: none when it was hovered on another network (the kept one swapped
+ *  for the one read again has other works at those indexes, or fewer). */
+export function hoveredIn(held: HoveredWork | null, network: CitationNetwork): number | null {
+	return held !== null && held.network === network ? held.index : null;
+}
+
 export type WorkOrder = "cited" | "year";
 
 /**

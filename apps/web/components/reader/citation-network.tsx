@@ -15,6 +15,7 @@ import {
 	citationsLine,
 	citedByLine,
 	confidenceNote,
+	hoveredIn,
 	layoutNetwork,
 	linkTag,
 	lookupsStoppedLine,
@@ -25,6 +26,7 @@ import {
 	runTag,
 	shownWorks,
 	workPlace,
+	type HoveredWork,
 	type PlacedWork,
 	type WorkOrder,
 } from "@/lib/reader/citations";
@@ -128,7 +130,11 @@ function Picture({
 	kinds?: Map<string, CitationKind>;
 }) {
 	const [box, width] = useWidth();
-	const [hovered, setHovered] = useState<number | null>(null);
+	// kept with the network it was hovered on: the kept network swapped for the one read again has other works at
+	// those indexes, and the tooltip would name one of them until the mouse moved
+	const [hoverHeld, setHoverHeld] = useState<HoveredWork | null>(null);
+	const hovered = hoveredIn(hoverHeld, network);
+	const setHovered = (index: number | null) => setHoverHeld(index === null ? null : { index, network });
 	const seedYear = Number(seed.published.slice(0, 4)) || null;
 	const frameWidth = Math.max(width, 320);
 	const frame = useMemo(() => ({ width: frameWidth, height: HEIGHT - AXIS }), [frameWidth]);
