@@ -129,9 +129,26 @@ export function filterOptions(rows: ExtractionRow[], column: number, most = 12):
 	return [...fixed, ...values];
 }
 
-/** The rows whose cell of `column` matches `key` (one of `filterOptions`' keys). */
+/** The filter key that keeps every paper of the column. */
+export const EVERY_PAPER = "all";
+
+/** The rows whose cell of `column` matches `key` (one of `filterOptions`' keys, or `EVERY_PAPER`). */
 export function filterRows(rows: ExtractionRow[], column: number, key: string): ExtractionRow[] {
+	if (key === EVERY_PAPER) return rows;
 	return rows.filter((row) => keysOf(row.cells[column]).includes(key));
+}
+
+/** A column's filter as both shown and applied: "every paper" first, then the column's options; the key is
+ *  kept only when it is one of them (a column no paper states has no "states it"), so the choice shown and
+ *  the papers kept always agree. */
+export function filterChoice(
+	rows: ExtractionRow[],
+	column: number,
+	key: string,
+): { options: FilterOption[]; key: string; rows: ExtractionRow[] } {
+	const options = [{ key: EVERY_PAPER, label: "every paper", papers: rows.length }, ...filterOptions(rows, column)];
+	const chosen = options.some((option) => option.key === key) ? key : EVERY_PAPER;
+	return { options, key: chosen, rows: filterRows(rows, column, chosen) };
 }
 
 /** How many papers state the column, of those asked: "48 of 60 papers state Compute (12 not asked yet)". */

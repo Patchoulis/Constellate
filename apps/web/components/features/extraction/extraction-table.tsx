@@ -28,8 +28,7 @@ import {
 	columnColouring,
 	columnId,
 	coverage,
-	filterOptions,
-	filterRows,
+	filterChoice,
 	KIND_NAMES,
 	leftOutNote,
 	moved,
@@ -271,10 +270,15 @@ function Grid({
 	const [sort, setSort] = useState<{ column: number; descending: boolean } | null>(null);
 	const [filter, setFilter] = useState<{ column: number; key: string } | null>(null);
 	const columns = table.columns;
+	// the filter as shown and as applied, from one place: a kept key the column does not offer is "every paper"
+	const choice = useMemo(
+		() => (filter && filter.column < columns.length ? filterChoice(table.rows, filter.column, filter.key) : null),
+		[table, columns, filter],
+	);
 	const shown = useMemo(() => {
-		const kept = filter && filter.column < columns.length ? filterRows(table.rows, filter.column, filter.key) : table.rows;
+		const kept = choice?.rows ?? table.rows;
 		return sort && sort.column < columns.length ? sortRows(kept, sort.column, sort.descending) : kept;
-	}, [table, columns, sort, filter]);
+	}, [table, columns, sort, choice]);
 	const active = filter?.column ?? sort?.column ?? 0;
 	const save = () => {
 		const url = URL.createObjectURL(new Blob([toCsv(table, shown)], { type: "text/csv;charset=utf-8" }));
@@ -284,7 +288,6 @@ function Grid({
 		link.click();
 		setTimeout(() => URL.revokeObjectURL(url), 10_000); // once the download has surely started
 	};
-	const options = filterOptions(table.rows, active);
 	return (
 		<div className="flex flex-col gap-2">
 			<div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -302,14 +305,14 @@ function Grid({
 						</option>
 					))}
 				</select>
-				{filter && (
+				{filter && choice && (
 					<select
 						aria-label="Keep the papers whose cell is"
 						className="h-7 max-w-40 rounded-md border bg-card px-1"
-						value={filter.key}
+						value={choice.key}
 						onChange={(event) => setFilter({ ...filter, key: event.target.value })}
 					>
-						{options.map((option) => (
+						{choice.options.map((option) => (
 							<option key={option.key} value={option.key}>
 								{option.label} ({count(option.papers, "paper")})
 							</option>

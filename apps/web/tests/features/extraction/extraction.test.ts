@@ -6,7 +6,9 @@ import {
 	cellText,
 	columnId,
 	coverage,
+	EVERY_PAPER,
 	evidencePlace,
+	filterChoice,
 	filterOptions,
 	filterRows,
 	LEFT_OUT,
@@ -117,6 +119,25 @@ test("a column filters by stating it, by not stating it, or by a value, whatever
 		["stated", "not_stated"],
 		"numbers filter only by being stated",
 	);
+});
+
+test("a filter shows and applies the same choice: a key the column does not offer falls back to every paper", () => {
+	// no paper states this column: "states it" is not an option, so it must not be kept as the applied key
+	const unstated = rows.map((one) => ({ ...one, cells: [notStated, one.cells[1]] }));
+	const fallen = filterChoice(unstated, 0, "stated");
+	assert.equal(fallen.key, EVERY_PAPER);
+	assert.equal(fallen.options[0].key, EVERY_PAPER);
+	assert.ok(fallen.options.some((option) => option.key === fallen.key), "the shown option is one of the options");
+	assert.equal(fallen.rows.length, unstated.length, "and the grid keeps the papers that option says");
+	assert.equal(fallen.options[0].papers, fallen.rows.length);
+	// a key the column offers is kept as it is
+	const kept = filterChoice(rows, 1, "value:imagenet");
+	assert.equal(kept.key, "value:imagenet");
+	assert.deepEqual(
+		kept.rows.map((one) => one.paper),
+		["a", "b"],
+	);
+	assert.equal(kept.options.find((option) => option.key === kept.key)?.papers, kept.rows.length);
 });
 
 test("coverage counts the papers that state a column, of those asked, with its unit", () => {
