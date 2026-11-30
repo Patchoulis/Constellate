@@ -59,7 +59,7 @@ sha2 = "0.10"
 subtle = "2"
 # the memory this computer has free, so that no more PDF readers run at once than it can hold at their heap cap
 # (src/text/pdf/mod.rs); only the part that reads memory, and without unsafe code of ours
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 thiserror = "2"
 tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros", "time", "sync", "fs", "io-util"] }
