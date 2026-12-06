@@ -1,6 +1,6 @@
 # Constellate
 
-**[Website](https://patchoulis.github.io/ConstellateWebsite/)** ·
+**[Website](https://constellate.patchoulis.ca/)** ·
 **[Download the latest release](../../releases/latest)** · [What changed](CHANGELOG.md)
 
 ![The communities of a run of 12,487 papers, each a glowing cluster named for what its papers share](docs/images/overview.png)
