@@ -13,7 +13,7 @@ workspace = true
 # The HTTP layer (src/api) is axum on tokio. TLS goes through rustls with the ring provider, so that neither a
 # system OpenSSL (Linux) nor the build tools aws-lc needs are required.
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "json", "query", "tokio"] }
-axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
+axum-server = { version = "0.9", features = ["tls-rustls-no-provider"] }
 # the owner's password, kept only as an Argon2id hash (src/api/guard/login/password.rs)
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 # PKCE, state and session ids are written in base64url (RFC 7636, RFC 4648 section 5)
