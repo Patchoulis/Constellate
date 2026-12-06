@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-06
+
 ### Security
 
 - Dependencies with newly published advisories are updated: the library that checks a sign-in token's signature
@@ -558,7 +560,8 @@ The first release.
   limited to the sites papers are published on.
 - PDFs are fetched only from the publishers' hosts, with a size and time limit.
 
-[Unreleased]: https://github.com/Patchoulis/Constellate/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/Patchoulis/Constellate/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/Patchoulis/Constellate/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Patchoulis/Constellate/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Patchoulis/Constellate/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Patchoulis/Constellate/compare/v0.2.2...v0.2.3
