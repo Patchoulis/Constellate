@@ -411,7 +411,7 @@ dependencies = [
  "cap",
  "cff-parser",
  "chrono",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "half",
  "hyper-util",
  "jsonwebtoken",

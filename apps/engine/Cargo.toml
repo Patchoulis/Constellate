@@ -22,7 +22,7 @@ base64 = "0.22"
 # inflates to gigabytes ends that child, never the engine. A ceiling the same on every system, without unsafe code.
 cap = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
-getrandom = "0.3"
+getrandom = "0.4"
 half = "2"
 hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
 # the ID token of a sign-in with Google (OpenID Connect): its signature checked against the provider's published
