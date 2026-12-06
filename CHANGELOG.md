@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Dependencies with newly published advisories are updated: the library that checks a sign-in token's signature
+  (jsonwebtoken 12, which no longer brings in the affected curve25519-dalek 4), and the packaging tools' tar and
+  minimatch. None of the advisories was reachable in the app as shipped.
+
 ## [0.2.5] - 2026-11-28
 
 ### Changed

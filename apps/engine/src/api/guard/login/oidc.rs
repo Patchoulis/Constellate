@@ -945,7 +945,7 @@ pub(crate) mod tests {
         let hmac = jsonwebtoken::encode(
             &Header { kid: Some("k1".to_owned()), ..Header::new(Algorithm::HS256) },
             &claims("the-nonce"),
-            &EncodingKey::from_secret(b"anything"),
+            &EncodingKey::from_secret(b"anything").unwrap(),
         )
         .unwrap();
         assert_eq!(oidc.validate(&hmac, "the-nonce", now), Err(OidcError::Algorithm));
