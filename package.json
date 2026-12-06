@@ -18,7 +18,8 @@
 		"pr": "node scripts/pr.mjs"
 	},
 	"overrides": {
-		"minimatch@>=7.0.0 <11.0.1": "11.0.1"
+		"minimatch@>=7.0.0 <11.0.10": "11.0.10",
+		"tar@<8.1.4": "8.1.4"
 	},
 	"devDependencies": {
 		"@resvg/resvg-js": "^2.6.2",
