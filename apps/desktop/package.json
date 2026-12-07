@@ -13,7 +13,7 @@
 		"test:reader": "electron reader.electron.cjs"
 	},
 	"devDependencies": {
-		"electron": "44.11.6",
+		"electron": "44.12.1",
 		"electron-builder": "26.18.1"
 	}
 }
